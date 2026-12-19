@@ -3400,7 +3400,14 @@ html,body{overflow:hidden!important}
     ] },
     { id: 'config', label: 'config', icon: IC.cog, bottom: true, tabs: [
       { id: 'config', label: 'config', cols: [
-        [grp('export & import', [
+        [grp('updates', [
+          btn('check for updates', 'checkUpdate', { off: () => upd.checking }),
+          btn('install update now', 'installUpdate', { off: () => upd.checking }),
+          inf('updCur', 'installed'),
+          inf('updStatus', 'status'),
+          chk('updCheck', 'check on startup'),
+          chk('updAuto', 'auto install updates'),
+        ]), grp('export & import', [
           btn('export config (.json)', 'exportConfig'),
           btn('import config (.json)', 'importConfig'),
           btn('copy config json', 'copyConfig'),

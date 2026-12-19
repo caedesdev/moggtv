@@ -26,16 +26,16 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("MoggTV")]
 [assembly: AssemblyDescription("Desktop-Client für ome.tv mit Mod-Menü, Dark Mode und Streamer-Modus")]
 [assembly: AssemblyProduct("MoggTV")]
-[assembly: AssemblyVersion("1.4.1.0")]
-[assembly: AssemblyFileVersion("1.4.1.0")]
-[assembly: AssemblyInformationalVersion("1.4.1")]
+[assembly: AssemblyVersion("1.4.2.0")]
+[assembly: AssemblyFileVersion("1.4.2.0")]
+[assembly: AssemblyInformationalVersion("1.4.2")]
 
 namespace MoggTV
 {
     static class App
     {
         public const string Name = "MoggTV";
-        public const string Version = "1.4.1";
+        public const string Version = "1.4.2";
         public const string StartUrl = "https://ome.tv/";
         const string SdkVersion = "1.0.4402.50";
 
