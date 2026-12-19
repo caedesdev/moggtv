@@ -274,7 +274,7 @@ namespace MoggTV
             web.ZoomFactor = Math.Max(0.5, Math.Min(2.0, settings.Num("zoom", 1.0)));
             web.ZoomFactorChanged += OnZoomChanged;
             core.Navigate(App.StartUrl);
-            if (settings.Bool("updCheck", true) && !string.IsNullOrEmpty(settings.Str("updRepo", "caedesdev/moggtv").Trim())) ScheduleStartupUpdate();
+            if (settings.Bool("updCheck", true) && !string.IsNullOrEmpty(settings.Str("updRepo", "caedesdev/moggtv-releases").Trim())) ScheduleStartupUpdate();
         }
 
         // ── Mod-Skript: läuft in jeder ome.tv-Seite, bevor die Seite selbst lädt ──
@@ -584,7 +584,7 @@ namespace MoggTV
         {
             if (updateBusy) return;
             updateBusy = true;
-            string repo = settings.Str("updRepo", "caedesdev/moggtv").Trim();
+            string repo = settings.Str("updRepo", "caedesdev/moggtv-releases").Trim();
             string token = settings.Str("updToken", "").Trim();
             if (!IsValidRepo(repo))
             {

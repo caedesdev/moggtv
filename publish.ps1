@@ -1,6 +1,7 @@
 param(
   [string]$Tag = '',
-  [string]$Message = ''
+  [string]$Message = '',
+  [string]$ReleaseRepo = 'caedesdev/moggtv-releases'
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -31,13 +32,13 @@ try {
   }
   git push -u origin HEAD
 
-  gh release view $Tag *> $null
+  gh release view $Tag -R $ReleaseRepo *> $null
   if ($LASTEXITCODE -eq 0) {
-    gh release upload $Tag $exe --clobber
+    gh release upload $Tag $exe -R $ReleaseRepo --clobber
   } else {
-    gh release create $Tag $exe --title $Message --notes $Message
+    gh release create $Tag $exe -R $ReleaseRepo --title $Message --notes $Message
   }
-  Write-Host "Release $Tag auf GitHub veroeffentlicht."
+  Write-Host "Release $Tag auf $ReleaseRepo veroeffentlicht."
 } finally {
   Pop-Location
 }

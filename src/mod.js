@@ -49,7 +49,7 @@
     alertPartner: true, alertMessage: true, alertSound: false, soundVol: 60,
     // App (liest MoggTV.exe) – mediaAccess verwaltet die App selbst: ask | allow | deny
     topmost: false, blockTrackers: false, stayLoggedIn: true, mediaAccess: 'ask',
-    updCheck: true, updAuto: true, updRepo: 'caedesdev/moggtv', updToken: '',
+    updCheck: true, updAuto: true, updRepo: 'caedesdev/moggtv-releases', updToken: '',
     // Tasten (KeyboardEvent.code)
     key_menu: 'F1', key_veil: 'F2', key_next: 'F3', key_streamer: 'F4', key_mic: 'F6', key_cam: 'F7',
     key_partner: 'F8', key_widgets: 'F9', key_rec: 'F10', key_full: 'F11', key_ptt: 'KeyV',
@@ -3377,7 +3377,7 @@ html,body{overflow:hidden!important}
           btn('install update now', 'installUpdate', { off: () => upd.checking }),
         ])],
         [grp('repository', [
-          txt('updRepo', 'github repo', 80, { ph: 'caedesdev/moggtv' }),
+          txt('updRepo', 'github repo', 80, { ph: 'caedesdev/moggtv-releases' }),
           txt('updToken', 'access token (private repo)', 200, { ph: 'optional github token', pw: true }),
           note('keeps updates synced from github releases. private repos require a read-only token; public release repos work without one.'),
         ])],
