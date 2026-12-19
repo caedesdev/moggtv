@@ -1,0 +1,6 @@
+lib/
+dist/
+*.old
+*.new
+*.log
+settings.json
