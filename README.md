@@ -1,137 +1,75 @@
 # MoggTV
 
-Schlanker Desktop-Client für [ome.tv](https://ome.tv): eine einzige `.exe` (~1 MB) mit pinkem Mod-Menü im Cheat-Menü-Stil, Dark Mode, Streamer-Modus, Widgets, Geräteauswahl und Bildsteuerung.
+Lightweight single-binary desktop client for [ome.tv](https://ome.tv) built on Microsoft Edge WebView2 (~1.3 MB standalone `.exe`).
 
-## Starten
+## Quick Start
 
-`dist\MoggTV.exe` doppelklicken, fertig.
-Voraussetzung ist die *Microsoft Edge WebView2 Runtime*. Bei Windows 11 ist sie schon dabei.
+Run `dist\MoggTV.exe` directly on Windows 10/11 (uses the built-in *Microsoft Edge WebView2 Runtime*).
 
-## Neu in 1.4
+## Features
 
-- **Partner-Verlauf** (*chat → history*): Jeder Partner kommt automatisch in eine Liste.
-  - Pro Partner: Datum und Uhrzeit, wie lange ihr gechattet habt, das Land mit Flagge und der ganze Chat. So gehen z. B. Insta-Namen nicht verloren.
-  - Zu jedem Partner eine eigene Notiz und ein Stern. Dazu eine Suche (Land, Notiz, Chat) und ein Filter (alle, nur mit Nachrichten, nur mit Stern).
-  - Einzelne Partner löschen oder den ganzen Verlauf leeren. Partner mit Stern bleiben dabei erhalten.
-  - Im Streamer-Modus sind Chat, Notizen und Länder im Verlauf unscharf, bis du mit der Maus darüberfährst.
-  - Gespeichert wird nur auf deinem PC, in `history.json` im MoggTV-Datenordner. „Abmelden und Seitendaten löschen“ lässt den Verlauf in Ruhe.
-  - Bewusst ohne Bilder: MoggTV fotografiert deine Partner nicht.
-  - Abschaltbar mit „save partner history“.
+- **Mod Menu (`F1`)**: Acrylic dark UI with customizable accent colors, saved custom themes, animations, and full JSON config export/import.
+- **Partner IP & Live Map**: Docked `IP | Map` bar element between controls and chat (plus optional floating cards, mini bar, or toast modes), live Geo-IP provider switching (`auto`, `ip-api.com`, `ipwho.is`, `ipinfo.io`), WebRTC candidate selection (`best`, `ipv4`, `ipv6`, `direct`), and a 60fps interactive tile map (`Esri Satellite`, `Carto Voyager`, `OpenTopo`, `OSM`, `Street`, `Dark`).
+- **Partner History**: Automatic session log (`history.json`) with partner snapshots, timestamps, country flags, full chat logs, notes, favorites, search, and filters.
+- **Streamer Mode**: Instant blur veil on new partners (`F2` / `F4`), auto-reveal timer, mute-while-hidden, location hiding, and chat message blur.
+- **Camera & Audio Controls**: Live device switching mid-call, WebGL image pipeline (mirror, rotate, zoom, pan, MediaPipe auto-framing & background blur/color, brightness, contrast, warmth, sharpness, denoise, low-light boost), resolution/FPS/bitrate presets (`1080p` / `60 fps` / `max`), push-to-talk, and mic level meter.
+- **Auto-Updater (`app → updates`)**: Checks GitHub Releases on startup and supports automatic or one-click self-updates.
 
-## Neu in 1.3.1
+## Menu (`F1`)
 
-- **Neues Overlay**: Das Wasserzeichen ist jetzt eine schlanke Leiste oben in der Mitte, mit Symbolen für Logo, Name, FPS und Uhrzeit.
-  - Jedes Teil lässt sich einzeln an- und ausschalten (*widgets → watermark*): Logo (mit eigenem Text), dein Name, FPS und Uhrzeit, dazu optional Partner-Zähler und Sitzungsdauer.
-  - Dein Name erscheint, sobald du ihn dort einträgst.
-  - Beim Update schaltet MoggTV die anderen Widgets (Sitzung, Uhr, Hotkeys) einmalig aus und setzt das Overlay in die Mitte. Du kannst sie jederzeit wieder einschalten oder die Leiste verschieben.
-  - Meldungen erscheinen unter der Leiste statt darüber.
-- **Menü-Fußzeile**: zeigt nur noch die Version.
-
-## Neu in 1.3
-
-- **Bildsteuerung der Kamera** (*media → image*): verändert das Bild, das dein Partner sieht. Deine Vorschau zeigt dasselbe.
-  - Spiegeln, Drehen (90° links/rechts, auf dem Kopf), Zoom bis 4× und Verschieben.
-  - **Auto-Rahmen**: Das Bild folgt deinem Gesicht, mit ruhigem Nachziehen und höchstens 2,5× Zoom.
-  - Helligkeit, Kontrast, Wärme und ein **Boost für dunkle Räume**: Er hebt die Schatten an, je dunkler der Raum, desto stärker, und glättet dabei das Rauschen.
-  - **Hintergrund**: unscharf (Stärke einstellbar) oder eine Farbe. Du selbst bleibst scharf und sichtbar.
-  - Mit Live-Vorschau im Menü, einem Hauptschalter und „reset image“. Klappt auch mitten im Chat und beim Kamerawechsel.
-- **So funktioniert es**:
-  - ome.tv bekommt weiter deine echte Kamera. MoggTV bearbeitet die Bilder auf der Grafikkarte und schickt das Ergebnis an den Partner.
-  - Jedes Bild kommt live aus deiner Kamera, MoggTV fügt nichts Fremdes ein.
-  - Stehen alle Regler auf Standard, läuft nichts davon.
-  - Für Hintergrund und Auto-Rahmen lädt MoggTV einmalig ein kleines KI-Modell. Es ist Google MediaPipe, dieselbe Bibliothek, die ome.tv selbst nutzt, und es läuft lokal.
-- Bewusst nicht dabei: ein eigenes Bild als Hintergrund und Gesicht verstecken (unscharf, verpixelt, Augenbalken). ome.tv prüft dein Gesicht für seine Sicherheits- und Alterskontrollen und sperrt Programme, die fremde Bilder ins Kamerabild setzen.
-
-## Neu in 1.2.1
-
-- **Kamera-Auswahl unter deiner Vorschau**: ome.tv zeigt dort eine Auswahl nur, wenn es von einer Geräteart mindestens zwei gibt. Mit nur einer Webcam fehlte die Kamera also.
-  - Jetzt steht sie im gleichen Stil direkt neben dem Mikro.
-  - Blendet ome.tv die Leiste ganz aus (nur eine Kamera und ein Mikro), zeigt MoggTV beide.
-  - Deine Wahl wird gespeichert und klappt auch mitten im Chat.
-- **Mikro-Wechsel behält die Kamera**: Wechselst du das Mikro in ome.tvs Liste, bleibt die in MoggTV gewählte Kamera. Das gilt auch umgekehrt.
-
-## Neu in 1.2
-
-- **Abfrage für Kamera und Mikrofon**: Will ome.tv Kamera oder Mikro benutzen, fragt MoggTV erst in einem pinken Fenster nach. Du siehst dort, welche Geräte angeschlossen sind.
-  - **Immer erlauben**: gilt dauerhaft.
-  - **Nur diesmal**: gilt, bis du MoggTV schließt.
-  - **Ablehnen**: gilt auch nur bis zum Schließen.
-  - Ändern kannst du die Wahl unter *media → access*.
-- **Hilfe, wenn der Start nicht klappt**: Statt nur „Sie haben den Zugriff auf Ihre Geräte verweigert“ nennt eine Karte den echten Grund, mit passendem Knopf:
-  - keine Kamera oder kein Mikro angeschlossen
-  - nur virtuelle Kamera (OBS, ManyCam …), die ome.tv ablehnt
-  - Gerät von einer anderen App belegt
-  - Zugriff abgelehnt
-  - Windows sperrt den Zugriff (Knopf öffnet die Windows-Einstellungen)
-- **Neuer Tab *media → access***: zeigt deine Wahl, den Status von Kamera und Mikro und das Ergebnis des letzten Starts. Von dort öffnest du auch die Windows-Einstellungen für Kamera und Mikrofon.
-- Ältere Versionen haben Kamera und Mikro im Browser-Profil dauerhaft erlaubt. Das räumt 1.2 beim Start auf, damit die Abfrage auch wirklich kommt.
-
-## Neu in 1.1
-
-- **Login klappt in der App**: Der Login über Google, Facebook oder VK (api.ometv.chat) öffnet sich in einem kleinen App-Fenster statt im Browser.
-- **Eingeloggt bleiben**: Der Login wird im eigenen Profil gespeichert und übersteht Neustarts. Abschaltbar unter *app → network*.
-- **Kamera, Mikrofon und Lautsprecher wählen** (*media*):
-  - Du kannst die Geräte auch mitten im Chat wechseln, die Verbindung bleibt bestehen.
-  - Für das Mikro gibt es eine Pegelanzeige, Rauschunterdrückung, Echo-Unterdrückung und automatische Lautstärke.
-  - Es gilt dieselbe Geräteliste wie bei ome.tv. Virtuelle Kameras (OBS, ManyCam …) blockiert ome.tv, deshalb fehlen sie auch hier.
-- **Neues Menü**:
-  - Seitenleiste mit Kategorien, Tabs und halbtransparentem Hintergrund (Deckkraft und Unschärfe einstellbar).
-  - Pink als Standard, 7 Farben oder eine eigene Farbe, dazu „save theme“.
-  - Das Menü lässt sich verschieben und skalieren.
-- **Widgets**: Watermark, Session-Statistik, Uhr und Hotkey-Liste. Alle lassen sich verschieben, skalieren und verankern.
-- **Recording View** (`F10`): Blendet Menü-Knopf und Einblendungen für Aufnahmen aus.
-- **Hotkeys frei belegbar** (*keybinds*). Sie funktionieren auch dann, wenn ein eingebettetes Element der Seite den Fokus hat.
-
-## Menü (`F1`)
-
-| Kategorie | Inhalt |
+| Category | Contents |
 |---|---|
-| visuals | Menü-Theme, Dark Mode, Clean-Modus, Chat-Layout, Partner-Video (Helligkeit, Kontrast, Sättigung, Spiegeln), eigene Vorschau |
-| streamer | Streamer-Modus (neue Partner verdecken, automatisch aufdecken, stumm solange verdeckt), Standort verstecken, Chat verpixeln |
-| widgets | Widget auswählen und einstellen, Stil und Verhalten |
-| media | Kamera, Bild (Spiegeln, Drehen, Zoom, Auto-Rahmen, Licht & Farbe, Boost, Hintergrund), Mikrofon (Push-to-Talk, Pegel, Filter), Lautsprecher, Partner-Lautstärke, Zugriff (Abfrage, Gerätestatus, Windows-Einstellungen) |
-| chat | Partner-Verlauf (Land, Dauer, Chat, Notiz, Stern, Suche), Zeitstempel, Textgröße, Taskleisten-Blinken und Ton bei neuem Partner oder neuer Nachricht |
-| app | Immer im Vordergrund, Zoom, Vollbild, eingeloggt bleiben, Tracker blocken, Abmelden und Seitendaten löschen |
-| keybinds | Alle Hotkeys neu belegen |
-| ⚙ config | Theme, Widget-Positionen oder alle Einstellungen zurücksetzen |
+| `visuals` | Theme presets & accent color, dark mode, animations, clean layout, IP/map styles, video filters |
+| `streamer` | Blur veil protection, auto-reveal, audio mute while veiled, location & chat privacy |
+| `widgets` | Draggable overlay widgets (watermark, stats, clock, active binds) |
+| `media` | Camera quality/FPS/bitrate, WebGL image FX, microphone, speaker, partner volume, permissions |
+| `chat` | Partner history & map log, message timestamps, font scale, alerts & sound |
+| `app` | Always-on-top, zoom, fullscreen, trackers, GitHub auto-updater, account & session info |
+| `keybinds` | Custom hotkeys for all actions |
+| `config` | Export/import full JSON config, reset positions or settings |
 
-## Hotkeys (Standard)
+## Default Hotkeys
 
-| Taste | Aktion |
+| Key | Action |
 |---|---|
-| `F1` | Mod-Menü (alternativ Rechtsklick → „MoggTV-Menü“) |
-| `F2` | Partner verdecken / aufdecken |
-| `F3` | Nächster Partner |
-| `F4` | Streamer-Modus |
-| `F6` / `F7` / `F8` | Mikro stumm / Kamera pausieren / Partner stumm |
-| `F9` | Widgets an/aus |
-| `F10` | Recording View |
-| `F11` | Vollbild |
-| `V` (halten) | Push-to-Talk (wenn eingeschaltet) |
-| `F5` / `Strg+R` | Neu laden (fest) |
-| `Strg +` / `Strg -` / `Strg 0` | Zoom (fest) |
+| `F1` | Toggle mod menu (or right-click → *MoggTV-Menü*) |
+| `F2` | Hide / reveal partner |
+| `F3` | Next partner |
+| `F4` | Toggle streamer mode |
+| `F6` / `F7` / `F8` | Mute mic / pause camera / mute partner |
+| `F9` | Toggle widgets |
+| `F10` | Recording view (hides overlays & menu button) |
+| `F11` | Fullscreen |
+| `V` (hold) | Push-to-talk (when enabled) |
+| `F5` / `Ctrl+R` | Reload page |
+| `Ctrl +` / `Ctrl -` / `Ctrl 0` | Page zoom |
 
-## Selbst bauen
+## Building from Source
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-Der Build nutzt den C#-Compiler, der in Windows schon eingebaut ist. Du brauchst also weder Visual Studio noch ein .NET-SDK.
-Beim ersten Mal wird das WebView2-SDK von nuget.org geladen (nach `lib\`).
+Uses the Windows built-in C# 5 compiler (`csc.exe` from .NET Framework 4) — no Visual Studio or .NET SDK required. On first build, `build.ps1` downloads the WebView2 SDK into `lib\`.
 
-## Aufbau
+To build, push source changes, and publish a release binary to `caedesdev/moggtv-releases`:
 
-| Datei | Inhalt |
+```powershell
+powershell -ExecutionPolicy Bypass -File publish.ps1
+```
+
+## Structure & Launch Flags
+
+| Path | Purpose |
 |---|---|
-| `src\App.cs` | Fenster, WebView2, Kamera-/Mikro-Freigabe, Login-Fenster, Cookies, Hotkey-Weiterleitung, Einstellungen |
-| `src\mod.js` | die Mod: Menü, Theme, Streamer-Modus, Widgets, Geräteauswahl, Bildsteuerung (WebGL, MediaPipe), Zugriffs-Abfrage und Hilfe-Karten, Hotkeys |
-| `assets\` | Icon und Icon-Generator |
-| `%LOCALAPPDATA%\MoggTV` | Einstellungen (auch deine Wahl für Kamera und Mikro), Partner-Verlauf (`history.json`), Login und Cookies |
+| `src\App.cs` | WinForms + WebView2 host, permissions, Geo/Tile proxy, cookie store, GitHub updater |
+| `src\mod.js` | Embedded userscript: UI, WebRTC IP extraction, 60fps canvas map, WebGL camera FX, history |
+| `assets\` | Application icon & generator script |
+| `build.ps1` / `publish.ps1` | Standalone build and GitHub release scripts |
+| `%LOCALAPPDATA%\MoggTV` | Local settings (`settings.json`), partner log (`history.json`), cookies & WebView2 profile |
 
-Startoptionen:
+Optional CLI flags:
+- `MoggTV.exe --devtools` enables Chrome DevTools (`F12`).
+- `MoggTV.exe --data=FOLDER` uses a custom profile/data directory.
 
-- `MoggTV.exe --devtools` schaltet die Entwicklertools (`F12`) frei.
-- `MoggTV.exe --data=ORDNER` nutzt einen anderen Datenordner, zum Beispiel für ein zweites Konto oder zum Testen.
-
-> Inoffizieller Client, nicht mit ome.tv verbunden. Wenn ome.tv sein Layout ändert, muss eventuell das CSS in `src\mod.js` angepasst werden.
+> Unofficial desktop client, not affiliated with ome.tv.
