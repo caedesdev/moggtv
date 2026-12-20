@@ -26,21 +26,22 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("MoggTV")]
 [assembly: AssemblyDescription("Desktop-Client für ome.tv mit Mod-Menü, Dark Mode und Streamer-Modus")]
 [assembly: AssemblyProduct("MoggTV")]
-[assembly: AssemblyVersion("1.4.2.0")]
-[assembly: AssemblyFileVersion("1.4.2.0")]
-[assembly: AssemblyInformationalVersion("1.4.2")]
+[assembly: AssemblyVersion("1.4.3.0")]
+[assembly: AssemblyFileVersion("1.4.3.0")]
+[assembly: AssemblyInformationalVersion("1.4.3")]
 
 namespace MoggTV
 {
     static class App
     {
         public const string Name = "MoggTV";
-        public const string Version = "1.4.2";
+        public const string Version = "1.4.3";
         public const string StartUrl = "https://ome.tv/";
         const string SdkVersion = "1.0.4402.50";
 
         public static readonly Color DarkBg = Color.FromArgb(14, 14, 18);
         public static string DataDir;
+        public static string CustomDataArg;
 
         static readonly Dictionary<string, Assembly> loaded = new Dictionary<string, Assembly>();
 
@@ -55,9 +56,28 @@ namespace MoggTV
             Application.SetCompatibleTextRenderingDefault(false);
             try
             {
+                int waitPid = 0;
                 foreach (string a in args)   // --data=ORDNER: eigener Datenordner (z. B. portabel oder zum Testen)
+                {
                     if (a.StartsWith("--data=", StringComparison.OrdinalIgnoreCase) && a.Length > 7)
-                        DataDir = Path.GetFullPath(a.Substring(7).Trim('"'));
+                    {
+                        CustomDataArg = a.Substring(7).Trim('"');
+                        DataDir = Path.GetFullPath(CustomDataArg);
+                    }
+                    else if (a.StartsWith("--wait-pid=", StringComparison.OrdinalIgnoreCase) && a.Length > 11)
+                    {
+                        int.TryParse(a.Substring(11), out waitPid);
+                    }
+                }
+                if (waitPid > 0)
+                {
+                    try
+                    {
+                        Process p = Process.GetProcessById(waitPid);
+                        p.WaitForExit(3000);
+                    }
+                    catch { }
+                }
                 Directory.CreateDirectory(DataDir);
             }
             catch (Exception ex) { Fail(new Exception("Datenordner geht nicht: " + DataDir + "\n" + ex.Message)); return; }
@@ -227,11 +247,96 @@ namespace MoggTV
 
         bool Dark { get { return settings.Bool("dark", true); } }
 
-        async Task InitAsync()
+        static bool IsValidProfileId(string id)
+        {
+            if (string.IsNullOrEmpty(id) || id.Length < 4 || id.Length > 32) return false;
+            foreach (char c in id)
+                if (!char.IsLetterOrDigit(c) && c != '_' && c != '-') return false;
+            return true;
+        }
+
+        static uint HashSeed(string seed)
+        {
+            uint h = 2166136261u;
+            if (string.IsNullOrEmpty(seed)) return h;
+            foreach (char c in seed)
+            {
+                h ^= (uint)c;
+                h *= 16777619u;
+            }
+            return h;
+        }
+
+        static readonly string[] ChromeMajors = { "124", "125", "126", "127", "128", "129", "130", "131", "132", "133", "134" };
+
+        static string PickUserAgent(string seed)
+        {
+            uint h = HashSeed(seed);
+            string maj = ChromeMajors[h % (uint)ChromeMajors.Length];
+            uint patch = 1000u + ((h >> 8) % 6000u);
+            uint build = 40u + ((h >> 20) % 180u);
+            return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + maj + ".0." + patch + "." + build + " Safari/537.36";
+        }
+
+        void CleanOldProfiles(string activeId)
         {
             try
             {
-                env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(App.DataDir, "WebView2"), null);
+                string profRoot = Path.Combine(App.DataDir, "profiles");
+                if (Directory.Exists(profRoot))
+                {
+                    foreach (string dir in Directory.GetDirectories(profRoot))
+                    {
+                        string name = Path.GetFileName(dir);
+                        if (!string.Equals(name, activeId, StringComparison.OrdinalIgnoreCase))
+                            try { Directory.Delete(dir, true); } catch { }
+                    }
+                }
+                if (settings.Bool("cleanLegacyProfile", false))
+                {
+                    string legacy = Path.Combine(App.DataDir, "WebView2");
+                    bool deleted = true;
+                    if (Directory.Exists(legacy))
+                        try { Directory.Delete(legacy, true); } catch { deleted = false; }
+                    if (deleted)
+                    {
+                        settings.Values["cleanLegacyProfile"] = false;
+                        settings.Save();
+                    }
+                }
+            }
+            catch { }
+        }
+
+        void EnsurePrivacySeed()
+        {
+            if (string.IsNullOrEmpty(settings.Str("fpSeed", "")))
+            {
+                settings.Values["fpSeed"] = Guid.NewGuid().ToString("N").Substring(0, 8);
+                settings.Save();
+            }
+        }
+
+        void ApplyPrivacySettings()
+        {
+            if (core == null) return;
+            EnsurePrivacySeed();
+            if (settings.Bool("fpSpoof", true))
+                core.Settings.UserAgent = PickUserAgent(settings.Str("fpSeed", ""));
+        }
+
+        async Task InitAsync()
+        {
+            string pid = settings.Str("profileId", "");
+            CleanOldProfiles(pid);
+            EnsurePrivacySeed();
+            string userData = IsValidProfileId(pid)
+                ? Path.Combine(Path.Combine(App.DataDir, "profiles"), pid)
+                : Path.Combine(App.DataDir, "WebView2");
+            try
+            {
+                Directory.CreateDirectory(userData);
+                env = await CoreWebView2Environment.CreateAsync(null, userData, null);
                 await web.EnsureCoreWebView2Async(env);
             }
             catch (WebView2RuntimeNotFoundException)
@@ -251,6 +356,7 @@ namespace MoggTV
             cs.AreBrowserAcceleratorKeysEnabled = devtools;   // App-Gefühl: kein Drucken/Suchen/Browser-Shortcuts
             cs.IsStatusBarEnabled = false;
             cs.IsPasswordAutosaveEnabled = false;
+            ApplyPrivacySettings();
 
             core.PermissionRequested += OnPermissionRequested;
             core.NewWindowRequested += OnNewWindowRequested;
@@ -403,6 +509,9 @@ namespace MoggTV
                     break;
                 case "installUpdate":
                     CheckForUpdateAsync(true, false);
+                    break;
+                case "newSession":
+                    ResetBrowserSession(Json.Bool(msg, "reloadOnly", false));
                     break;
             }
         }
@@ -1065,6 +1174,43 @@ namespace MoggTV
             catch (Exception ex) { App.Fail(ex); }
         }
 
+        async void ResetBrowserSession(bool reloadOnly)
+        {
+            try
+            {
+                string newSeed = Guid.NewGuid().ToString("N").Substring(0, 8);
+                settings.Values["fpSeed"] = newSeed;
+                if (reloadOnly)
+                {
+                    settings.Save();
+                    ApplyPrivacySettings();
+                    if (core != null)
+                    {
+                        await core.Profile.ClearBrowsingDataAsync();
+                        await RegisterScriptAsync();
+                        core.Reload();
+                    }
+                    return;
+                }
+                string newProfile = Guid.NewGuid().ToString("N").Substring(0, 8);
+                settings.Values["profileId"] = newProfile;
+                settings.Values["cleanLegacyProfile"] = true;
+                settings.Save();
+
+                string exe = Application.ExecutablePath;
+                List<string> args = new List<string>();
+                if (devtools) args.Add("--devtools");
+                if (!string.IsNullOrEmpty(App.CustomDataArg)) args.Add("\"--data=" + App.CustomDataArg + "\"");
+                args.Add("--wait-pid=" + Process.GetCurrentProcess().Id);
+                Process.Start(new ProcessStartInfo(exe, string.Join(" ", args.ToArray()))
+                {
+                    WorkingDirectory = Path.GetDirectoryName(exe) ?? ""
+                });
+                Application.Exit();
+            }
+            catch (Exception ex) { App.Fail(ex); }
+        }
+
         // ── Eingeloggt bleiben: Sitzungs-Cookies von ome.tv dauerhaft machen ──
         public async void PersistCookies()
         {
@@ -1529,7 +1675,7 @@ namespace MoggTV
     // ─────────────────────────────────────────────────────────────────────
     sealed class Settings
     {
-        static readonly string[] HostOnly = { "win", "maximized", "zoom", "mediaAccess" };   // mediaAccess ändert die Mod per "access"
+        static readonly string[] HostOnly = { "win", "maximized", "zoom", "mediaAccess", "profileId", "cleanLegacyProfile" };   // mediaAccess ändert die Mod per "access"
         readonly string path = Path.Combine(App.DataDir, "settings.json");
         public Dictionary<string, object> Values = new Dictionary<string, object>();
 

@@ -49,6 +49,7 @@
     alertPartner: true, alertMessage: true, alertSound: false, soundVol: 60,
     // App (liest MoggTV.exe) – mediaAccess verwaltet die App selbst: ask | allow | deny
     topmost: false, blockTrackers: false, stayLoggedIn: true, mediaAccess: 'ask',
+    fpSpoof: true, fpSeed: '',
     updCheck: true, updAuto: true, updRepo: 'caedesdev/moggtv-releases', updToken: '',
     // Tasten (KeyboardEvent.code)
     key_menu: 'F1', key_veil: 'F2', key_next: 'F3', key_streamer: 'F4', key_mic: 'F6', key_cam: 'F7',
@@ -75,6 +76,167 @@
   if (!/^(auto|480p|720p|1080p|max)$/.test(S.camQual)) S.camQual = D.camQual;
   if (!/^(auto|30|60|120|max)$/.test(S.camFps)) S.camFps = D.camFps;
   if (!/^(auto|high|max)$/.test(S.camBitrate)) S.camBitrate = D.camBitrate;
+
+  const ACTIVE_PROFILE = typeof saved.profileId === 'string' && saved.profileId ? saved.profileId : 'default';
+  if (!S.fpSeed) S.fpSeed = (Math.random() * 0xffffffff >>> 0).toString(16).padStart(8, '0');
+
+  const PRIV = (() => {
+    const fnv = (str) => {
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619) >>> 0;
+      }
+      return h >>> 0;
+    };
+    const h = fnv(S.fpSeed || 'mogg');
+    const majors = ['124', '125', '126', '127', '128', '129', '130', '131', '132', '133', '134'];
+    const maj = majors[h % majors.length];
+    const patch = 1000 + ((h >>> 8) % 6000);
+    const build = 40 + ((h >>> 20) % 180);
+    const gpus = [
+      ['Google Inc. (NVIDIA)', 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)'],
+      ['Google Inc. (NVIDIA)', 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Direct3D11 vs_5_0 ps_5_0, D3D11)'],
+      ['Google Inc. (NVIDIA)', 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Direct3D11 vs_5_0 ps_5_0, D3D11)'],
+      ['Google Inc. (NVIDIA)', 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11 vs_5_0 ps_5_0, D3D11)'],
+      ['Google Inc. (NVIDIA)', 'ANGLE (NVIDIA, NVIDIA GeForce GTX 1660 SUPER Direct3D11 vs_5_0 ps_5_0, D3D11)'],
+      ['Google Inc. (AMD)', 'ANGLE (AMD, AMD Radeon RX 6600 XT Direct3D11 vs_5_0 ps_5_0, D3D11)'],
+      ['Google Inc. (AMD)', 'ANGLE (AMD, AMD Radeon RX 6700 XT Direct3D11 vs_5_0 ps_5_0, D3D11)'],
+      ['Google Inc. (AMD)', 'ANGLE (AMD, AMD Radeon RX 7800 XT Direct3D11 vs_5_0 ps_5_0, D3D11)'],
+      ['Google Inc. (Intel)', 'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)'],
+      ['Google Inc. (Intel)', 'ANGLE (Intel, Intel(R) UHD Graphics 770 Direct3D11 vs_5_0 ps_5_0, D3D11)'],
+    ];
+    const screens = [[1920, 1080], [2560, 1440], [1680, 1050], [1600, 900], [1440, 900], [1366, 768]];
+    const cores = [4, 6, 8, 12, 16];
+    const mems = [4, 8, 16, 32];
+    const gpu = gpus[(h >>> 3) % gpus.length];
+    const scr = screens[(h >>> 7) % screens.length];
+    return {
+      h, maj,
+      ua: `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${maj}.0.${patch}.${build} Safari/537.36`,
+      vendor: gpu[0],
+      renderer: gpu[1],
+      sw: scr[0],
+      sh: scr[1],
+      cores: cores[(h >>> 11) % cores.length],
+      mem: mems[(h >>> 15) % mems.length],
+      active: !!S.fpSpoof,
+    };
+  })();
+
+  if (PRIV.active) {
+    try {
+      const defProp = (obj, prop, val) => {
+        try { Object.defineProperty(obj, prop, { get: () => val, configurable: true }); } catch (_) { /* egal */ }
+      };
+      defProp(Navigator.prototype, 'hardwareConcurrency', PRIV.cores);
+      defProp(Navigator.prototype, 'deviceMemory', PRIV.mem);
+      if ('userAgentData' in navigator && navigator.userAgentData) {
+        const uad = {
+          brands: [
+            { brand: 'Not_A Brand', version: '8' },
+            { brand: 'Chromium', version: PRIV.maj },
+            { brand: 'Google Chrome', version: PRIV.maj },
+          ],
+          mobile: false,
+          platform: 'Windows',
+          getHighEntropyValues: async (hints) => {
+            const out = { brands: uad.brands, mobile: false, platform: 'Windows' };
+            if (Array.isArray(hints)) {
+              if (hints.includes('platformVersion')) out.platformVersion = '15.0.0';
+              if (hints.includes('architecture')) out.architecture = 'x86';
+              if (hints.includes('bitness')) out.bitness = '64';
+              if (hints.includes('uaFullVersion')) out.uaFullVersion = PRIV.maj + '.0.0.0';
+              if (hints.includes('fullVersionList')) out.fullVersionList = uad.brands.map((b) => ({ brand: b.brand, version: b.version + '.0.0.0' }));
+            }
+            return out;
+          },
+          toJSON() { return { brands: uad.brands, mobile: false, platform: 'Windows' }; },
+        };
+        defProp(Navigator.prototype, 'userAgentData', uad);
+      }
+      if (window.Screen && Screen.prototype) {
+        defProp(Screen.prototype, 'width', PRIV.sw);
+        defProp(Screen.prototype, 'height', PRIV.sh);
+        defProp(Screen.prototype, 'availWidth', PRIV.sw);
+        defProp(Screen.prototype, 'availHeight', Math.max(400, PRIV.sh - 40));
+        defProp(Screen.prototype, 'colorDepth', 24);
+        defProp(Screen.prototype, 'pixelDepth', 24);
+      }
+      for (const GL of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
+        if (!GL || !GL.prototype || !GL.prototype.getParameter) continue;
+        const origGetParam = GL.prototype.getParameter;
+        GL.prototype.getParameter = function (p) {
+          if (!this.__moggInternal) {
+            if (p === 37445) return PRIV.vendor;
+            if (p === 37446) return PRIV.renderer;
+          }
+          return origGetParam.apply(this, arguments);
+        };
+      }
+      const tweakImageData = (img) => {
+        const d = img && img.data;
+        if (!d || d.length < 16) return;
+        let x = PRIV.h || 1337;
+        const step = Math.max(16, (d.length / 24) | 0);
+        for (let i = 0; i < d.length - 3; i += step) {
+          x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
+          const delta = (x & 1) ? 1 : -1;
+          const idx = (i & ~3);
+          const v = d[idx];
+          if (v > 1 && v < 254) d[idx] = v + delta;
+        }
+      };
+      if (window.HTMLCanvasElement && HTMLCanvasElement.prototype) {
+        const origToData = HTMLCanvasElement.prototype.toDataURL;
+        const origToBlob = HTMLCanvasElement.prototype.toBlob;
+        const makePerturbed = (src) => {
+          if (!src || src.__moggInternal || (src.hasAttribute && (src.hasAttribute('data-mpc-cv') || src.hasAttribute('data-hmap-cv'))) || src.width <= 0 || src.height <= 0 || src.width > 1024 || src.height > 1024) return null;
+          try {
+            const tmp = document.createElement('canvas');
+            tmp.width = src.width; tmp.height = src.height;
+            const tc = tmp.getContext('2d');
+            if (!tc) return null;
+            tc.drawImage(src, 0, 0);
+            const img = CanvasRenderingContext2D.prototype.getImageData.call(tc, 0, 0, src.width, src.height);
+            tweakImageData(img);
+            tc.putImageData(img, 0, 0);
+            return tmp;
+          } catch (_) { return null; }
+        };
+        HTMLCanvasElement.prototype.toDataURL = function () {
+          const p = makePerturbed(this);
+          return origToData.apply(p || this, arguments);
+        };
+        HTMLCanvasElement.prototype.toBlob = function () {
+          const p = makePerturbed(this);
+          return origToBlob.apply(p || this, arguments);
+        };
+      }
+      if (window.CanvasRenderingContext2D && CanvasRenderingContext2D.prototype && CanvasRenderingContext2D.prototype.getImageData) {
+        const origGid = CanvasRenderingContext2D.prototype.getImageData;
+        CanvasRenderingContext2D.prototype.getImageData = function () {
+          const img = origGid.apply(this, arguments);
+          if (!this.canvas || !this.canvas.__moggInternal) tweakImageData(img);
+          return img;
+        };
+      }
+      if (window.AudioBuffer && AudioBuffer.prototype && AudioBuffer.prototype.getChannelData) {
+        const origCh = AudioBuffer.prototype.getChannelData;
+        const tweaked = new WeakSet();
+        AudioBuffer.prototype.getChannelData = function () {
+          const arr = origCh.apply(this, arguments);
+          if (arr && arr.length > 0 && !tweaked.has(arr)) {
+            tweaked.add(arr);
+            const eps = (((PRIV.h & 255) - 128) || 1) * 1e-7;
+            const step = Math.max(1, (arr.length / 16) | 0);
+            for (let i = 0; i < arr.length; i += step) arr[i] += eps;
+          }
+          return arr;
+        };
+      }
+    } catch (_) { /* egal */ }
+  }
 
   const ui = {
     open: false, cat: S.menuCat, tab: {}, veiled: false, autoVeiled: false, revealTimer: 0,
@@ -730,6 +892,7 @@
     const sh = Math.max(64, Math.round((256 * H) / W / 2) * 2);
     if (!fx.small || fx.small.width !== sw || fx.small.height !== sh) {
       fx.small = new OffscreenCanvas(sw, sh);
+      fx.small.__moggInternal = true;
       fx.sctx = fx.small.getContext('2d');
     }
     fx.sctx.drawImage(frame, 0, 0, sw, sh);
@@ -841,6 +1004,7 @@ void main(){
     const c = new OffscreenCanvas(16, 16);
     const gl = c.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true, premultipliedAlpha: false });
     if (!gl) throw new Error('webgl2 unavailable');
+    gl.__moggInternal = true;
     c.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       if (fx.gl && fx.gl.gl === gl) { fx.gl = null; fxFail(new Error('graphics reset')); }
@@ -2570,6 +2734,7 @@ html,body{overflow:hidden!important}
       const W = Math.max(2, Math.round(vw2 * k));
       const H = Math.max(2, Math.round(vh2 * k));
       const c = document.createElement('canvas');
+      c.__moggInternal = true;
       c.width = W;
       c.height = H;
       const ctx = c.getContext('2d');
@@ -3367,6 +3532,19 @@ html,body{overflow:hidden!important}
           note('your ome.tv login stays in moggtv\'s own browser profile on this pc.'),
         ])],
       ] },
+      { id: 'identity', label: 'identity', cols: [
+        [grp('browser session & profile', [
+          inf('fpProfile', 'active profile'),
+          inf('fpUa', 'browser version'),
+          inf('fpGpu', 'webgl adapter'),
+          chk('fpSpoof', 'privacy fingerprint shield'),
+        ])],
+        [grp('reset & switch account', [
+          btn('new browser session (reset & restart)', 'newSession', { warn: true }),
+          btn('new fingerprint & clear data (reload)', 'newFpSeed'),
+          note('closes ome.tv, rotates to a fresh local browser profile folder (no cookies, cache, storage or device ids) with a new browser/hardware fingerprint, and restarts ready to log in. public ip changes only via router/vpn.'),
+        ])],
+      ] },
       { id: 'updates', label: 'updates', cols: [
         [grp('auto update (github)', [
           inf('updCur', 'installed'),
@@ -3386,7 +3564,8 @@ html,body{overflow:hidden!important}
         [grp('ome.tv account', [
           inf('login', 'status'),
           btn('log out & clear site data', 'clearData', { warn: true }),
-          note('removes login, cookies and cache of ome.tv inside moggtv. your moggtv settings stay.'),
+          btn('new browser session (reset & restart)', 'newSession', { warn: true }),
+          note('clear site data wipes cookies & cache. new browser session swaps to a brand-new profile folder + new fingerprint and restarts.'),
         ])],
         [grp('session', [inf('session', 'session time'), inf('partners', 'partners met'), inf('msgs', 'messages received')])],
       ] },
@@ -3407,6 +3586,10 @@ html,body{overflow:hidden!important}
           inf('updStatus', 'status'),
           chk('updCheck', 'check on startup'),
           chk('updAuto', 'auto install updates'),
+        ]), grp('session & privacy', [
+          btn('new browser session (reset & restart)', 'newSession', { warn: true }),
+          chk('fpSpoof', 'privacy fingerprint shield'),
+          inf('fpProfile', 'active profile'),
         ]), grp('export & import', [
           btn('export config (.json)', 'exportConfig'),
           btn('import config (.json)', 'importConfig'),
@@ -3475,6 +3658,9 @@ html,body{overflow:hidden!important}
     partners: () => String(stats.partners),
     msgs: () => String(stats.msgs),
     ver: () => 'v' + VERSION,
+    fpProfile: () => ACTIVE_PROFILE + ' · ' + S.fpSeed,
+    fpUa: () => PRIV.active ? 'Chrome ' + PRIV.maj : 'default',
+    fpGpu: () => PRIV.active ? PRIV.renderer.replace(/^ANGLE \([^,]+,\s*/, '').replace(/ Direct3D11.*$/, '') : 'native gpu',
     updCur: () => 'v' + VERSION,
     updStatus: () => {
       if (upd.state === 'checking') return 'checking …';
@@ -4348,7 +4534,7 @@ input[type=range]:focus{outline:none}
 
   function buildExportConfig() {
     const out = {};
-    for (const k of Object.keys(D)) if (k !== 'updToken') out[k] = S[k];
+    for (const k of Object.keys(D)) if (k !== 'updToken' && k !== 'fpSeed') out[k] = S[k];
     return JSON.stringify({ format: 'moggtv-config', version: VERSION, exportedAt: new Date().toISOString(), zoom: ui.zoom, settings: out }, null, 2);
   }
 
@@ -4361,12 +4547,14 @@ input[type=range]:focus{outline:none}
     if (!hasKnown) { toast('no moggtv settings in <b>json</b>'); return false; }
 
     const prevToken = S.updToken;
+    const prevSeed = S.fpSeed;
     for (const k of Object.keys(D)) {
       const v = src[k];
       if (typeof v === typeof D[k] && (typeof v !== 'number' || isFinite(v))) S[k] = v;
       else S[k] = D[k];
     }
     if (src.updToken === undefined) S.updToken = prevToken;
+    if (src.fpSeed === undefined) S.fpSeed = prevSeed;
     if (!/^#[0-9a-f]{6}$/i.test(S.accent)) S.accent = D.accent;
     if (!/^(ask|allow|deny)$/.test(S.mediaAccess)) S.mediaAccess = 'ask';
     if (!/^(0|90|180|270)$/.test(S.fxRotate)) S.fxRotate = D.fxRotate;
@@ -4499,6 +4687,14 @@ input[type=range]:focus{outline:none}
         upd.state = 'checking'; upd.err = ''; upd.checking = true;
         syncMenu();
         send({ cmd: 'installUpdate' });
+        break;
+      case 'newSession':
+        toast('resetting browser session …');
+        send({ cmd: 'newSession', reloadOnly: false });
+        break;
+      case 'newFpSeed':
+        toast('rotating fingerprint & clearing data …');
+        send({ cmd: 'newSession', reloadOnly: true });
         break;
       case 'resetFilters': ['bright', 'contrast', 'sat'].forEach((k) => set(k, 100)); break;
       case 'fxReset': FX_ALL.forEach((k) => set(k, D[k])); toast('image <b>reset</b>'); break;
