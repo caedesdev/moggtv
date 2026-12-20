@@ -26,16 +26,16 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("MoggTV")]
 [assembly: AssemblyDescription("Desktop-Client für ome.tv mit Mod-Menü, Dark Mode und Streamer-Modus")]
 [assembly: AssemblyProduct("MoggTV")]
-[assembly: AssemblyVersion("1.4.3.0")]
-[assembly: AssemblyFileVersion("1.4.3.0")]
-[assembly: AssemblyInformationalVersion("1.4.3")]
+[assembly: AssemblyVersion("1.4.4.0")]
+[assembly: AssemblyFileVersion("1.4.4.0")]
+[assembly: AssemblyInformationalVersion("1.4.4")]
 
 namespace MoggTV
 {
     static class App
     {
         public const string Name = "MoggTV";
-        public const string Version = "1.4.3";
+        public const string Version = "1.4.4";
         public const string StartUrl = "https://ome.tv/";
         const string SdkVersion = "1.0.4402.50";
 
@@ -823,7 +823,7 @@ namespace MoggTV
 
         static string LookupIpApi(string ip)
         {
-            string raw = HttpGetText("http://ip-api.com/json/" + Uri.EscapeDataString(ip) + "?fields=status,country,countryCode,regionName,city,lat,lon,isp,org,as,timezone,query", 7000);
+            string raw = HttpGetText("http://ip-api.com/json/" + Uri.EscapeDataString(ip) + "?fields=status,country,countryCode,regionName,city,lat,lon,isp,org,as,timezone,proxy,hosting,mobile,query", 7000);
             Dictionary<string, object> alt = null;
             try { if (!string.IsNullOrEmpty(raw)) alt = Json.Parse(raw); } catch { }
             if (alt != null && Json.Str(alt, "status") == "success")
@@ -836,6 +836,9 @@ namespace MoggTV
                 norm["region"] = Json.Str(alt, "regionName") ?? "";
                 norm["country"] = Json.Str(alt, "country") ?? "";
                 norm["country_code"] = Json.Str(alt, "countryCode") ?? "";
+                norm["proxy"] = Json.Bool(alt, "proxy", false);
+                norm["hosting"] = Json.Bool(alt, "hosting", false);
+                norm["mobile"] = Json.Bool(alt, "mobile", false);
                 double latVal = Json.Num(alt, "lat", double.NaN);
                 double lonVal = Json.Num(alt, "lon", double.NaN);
                 if (!double.IsNaN(latVal) && !double.IsNaN(lonVal))
@@ -895,18 +898,49 @@ namespace MoggTV
             return Json.Write(norm);
         }
 
+        double selfLat = double.NaN, selfLon = double.NaN;
+        bool selfGeoDone;
+
         async void DoIpLookup(string ip, string providerRaw)
         {
             if (core == null || string.IsNullOrEmpty(ip)) return;
             string prov = providerRaw == "ipwho" || providerRaw == "ipapi" || providerRaw == "ipinfo" ? providerRaw : "auto";
             string dataJson = await Task.Run<string>(() =>
             {
+                if (!selfGeoDone)
+                {
+                    selfGeoDone = true;
+                    try
+                    {
+                        string sRaw = HttpGetText("http://ip-api.com/json/?fields=status,lat,lon", 4000);
+                        Dictionary<string, object> sj = !string.IsNullOrEmpty(sRaw) ? Json.Parse(sRaw) : null;
+                        if (sj != null && Json.Str(sj, "status") == "success")
+                        {
+                            selfLat = Json.Num(sj, "lat", double.NaN);
+                            selfLon = Json.Num(sj, "lon", double.NaN);
+                        }
+                        if (double.IsNaN(selfLat) || double.IsNaN(selfLon))
+                        {
+                            string wRaw = HttpGetText("https://ipwho.is/", 4000);
+                            Dictionary<string, object> wj = !string.IsNullOrEmpty(wRaw) ? Json.Parse(wRaw) : null;
+                            if (wj != null && Json.Bool(wj, "success", false))
+                            {
+                                selfLat = Json.Num(wj, "latitude", double.NaN);
+                                selfLon = Json.Num(wj, "longitude", double.NaN);
+                            }
+                        }
+                    }
+                    catch { }
+                }
                 if (prov == "ipwho") return LookupIpWho(ip) ?? LookupIpApi(ip);
                 if (prov == "ipapi") return LookupIpApi(ip) ?? LookupIpWho(ip);
                 if (prov == "ipinfo") return LookupIpInfo(ip) ?? LookupIpApi(ip);
                 return LookupIpApi(ip) ?? LookupIpWho(ip) ?? LookupIpInfo(ip);
             });
-            string payload = "{\"type\":\"iplookup\",\"ip\":" + Json.Write(ip) + ",\"provider\":" + Json.Write(prov) + ",\"data\":" + (string.IsNullOrEmpty(dataJson) ? "null" : dataJson) + "}";
+            string selfPart = (!double.IsNaN(selfLat) && !double.IsNaN(selfLon))
+                ? ",\"selfLat\":" + selfLat.ToString(CultureInfo.InvariantCulture) + ",\"selfLon\":" + selfLon.ToString(CultureInfo.InvariantCulture)
+                : "";
+            string payload = "{\"type\":\"iplookup\",\"ip\":" + Json.Write(ip) + ",\"provider\":" + Json.Write(prov) + selfPart + ",\"data\":" + (string.IsNullOrEmpty(dataJson) ? "null" : dataJson) + "}";
             try { core.PostWebMessageAsJson(payload); } catch { }
         }
 

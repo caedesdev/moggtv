@@ -1558,6 +1558,10 @@ void main(){
 #mogg-partner-card .mpc-bar b{color:#fff;font-weight:700;white-space:nowrap}
 #mogg-partner-card .mpc-bar .mono{font:600 12px/1 ui-monospace,Consolas,monospace;color:var(--mg-acc)}
 #mogg-partner-card .mpc-bar .dim{color:#9ca0b0;max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mogg-partner-card .mpc-bdg{display:inline-block;padding:1px 6px;border-radius:999px;font:700 10px/1.3 "Segoe UI",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.04em;background:rgba(52,211,153,.14);color:#34d399;border:1px solid rgba(52,211,153,.32)}
+#mogg-partner-card .mpc-bdg.warn{background:rgba(251,146,60,.16);color:#fb923c;border-color:rgba(251,146,60,.4)}
+#mogg-partner-card .mpc-bdg.vpn{background:rgba(255,92,122,.16);color:#ff6b81;border-color:rgba(255,92,122,.42)}
+#mogg-partner-card .mpc-bdg.mob{background:rgba(56,189,248,.16);color:#38bdf8;border-color:rgba(56,189,248,.38)}
 .camera-access-dummy{display:none!important}
 #media-devices:has([data-mogg-sel]):not(.busy){visibility:visible!important}
 #roulette .media-devices [data-mogg-sel=audio] .media-select__list-item:before{background-position:0 -36px!important;margin-right:4px!important}
@@ -1742,6 +1746,32 @@ html,body{overflow:hidden!important}
   // Geo kommt live von ipwho.is / ip-api.com über den Host. Karte rendert der Host aus OSM/Carto-Kacheln.
   const geoCache = new Map();
   const geoResolvers = new Map();
+  let selfGeo = null;
+
+  function calcDistKm(lat1, lon1, lat2, lon2) {
+    if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) return null;
+    const rad = Math.PI / 180;
+    const dLat = (lat2 - lat1) * rad;
+    const dLon = (lon2 - lon1) * rad;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+    return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+  function fmtDist(km) {
+    if (km == null || !isFinite(km)) return '';
+    if (km < 1) return '< 1 km';
+    if (km < 10) return km.toFixed(1) + ' km';
+    return Math.round(km) + ' km';
+  }
+  const VPN_DC_RE = /(\bvpn\b|mullvad|nordvpn|expressvpn|proton|surfshark|cyberghost|private internet|windscribe|tailscale|wireguard|cloudflare|warp|hetzner|ovh|digitalocean|linode|vultr|contabo|aws|amazon|google llc|azure|oracle|datacamp|scaleway|leaseweb|choopa|m247|datacenter|hosting|\bvps\b|\bproxy\b|\btor\b)/i;
+  function netBadgeInfo(g, type) {
+    if (type === 'relay') return { label: 'TURN relay', cls: 'warn' };
+    if (!g) return null;
+    if (g.proxy) return { label: 'VPN / Proxy', cls: 'vpn' };
+    const ispText = (g.isp || '') + ' ' + (g.domain || '');
+    if (g.hosting || VPN_DC_RE.test(ispText)) return { label: 'VPN / DC', cls: 'vpn' };
+    if (g.mobile) return { label: 'Mobile', cls: 'mob' };
+    return { label: 'Residential', cls: '' };
+  }
 
   function toGeoInfo(j, ip) {
     if (!j || j.success === false) return null;
@@ -1758,6 +1788,9 @@ html,body{overflow:hidden!important}
       isp: (j.connection && (j.connection.isp || j.connection.org)) || '',
       domain: (j.connection && j.connection.domain) || '',
       tz: (j.timezone && (j.timezone.id || j.timezone.abbr)) || '',
+      proxy: !!j.proxy,
+      hosting: !!j.hosting,
+      mobile: !!j.mobile,
     };
   }
 
@@ -2436,28 +2469,35 @@ html,body{overflow:hidden!important}
     const cands = (ipInfo && ipInfo.candidates) || (livePartner && livePartner.candidates) || (ip ? [{ ip, port, type, proto: (ipInfo && ipInfo.proto) || '' }] : []);
     const title = info ? ((info.city || info.region || info.country) || 'unknown') + (info.region && info.city ? ', ' + info.region : '') : (ip ? 'looking up …' : '');
     const rows = [];
+    const hasCoords = !!(info && info.lat != null && info.lon != null);
+    const distKm = hasCoords && selfGeo ? calcDistKm(selfGeo.lat, selfGeo.lon, info.lat, info.lon) : null;
+    const distStr = fmtDist(distKm);
+    const nBadge = netBadgeInfo(info, type);
     if (info) {
       if (info.country) rows.push(['country', (info.flag ? info.flag + ' ' : '') + esc(info.country) + (info.code ? ' · ' + info.code : '')]);
+      if (distStr) rows.push(['distance', esc(distStr)]);
+      if (nBadge) rows.push(['network', `<span class="mpc-bdg ${nBadge.cls}">${esc(nBadge.label)}</span>`]);
       if (info.isp) rows.push(['isp', esc(info.isp)]);
       if (info.domain) rows.push(['domain', esc(info.domain)]);
       if (info.tz) rows.push(['timezone', esc(info.tz)]);
-      if (type === 'relay') rows.push(['route', 'TURN relay (server ip)']);
       if (info.provider) rows.push(['source', esc(info.provider)]);
     } else if (ip) {
       rows.push(['status', 'looking up geo …']);
     }
     const provChips = `<div class="mpc-chips">${PROV_CHIPS.map(([id, lbl]) => `<button type="button" class="mpc-mini${S.ipProvider === id ? ' on' : ''}" data-mpc-prov="${id}" title="lookup with ${lbl}">${lbl}</button>`).join('')}</div>`;
     const modeChips = `<div class="mpc-chips">${MODE_CHIPS.map(([id, lbl]) => `<button type="button" class="mpc-mini${S.ipMode === id ? ' on' : ''}" data-mpc-mode="${id}" title="webrtc selection: ${id}">${lbl}</button>`).join('')}</div>`;
-    const hasCoords = !!(info && info.lat != null && info.lon != null);
-    const hud = `<div class="mpc-hud${liveMap.panMode ? ' on' : ''}"><button type="button" class="mpc-pill${liveMap.panMode ? ' on' : ''}" data-mpc-pan title="toggle left-drag: move box / pan map">${liveMap.panMode ? 'pan' : 'move'}</button><span class="mpc-z">z${Math.round(liveMap.zoom)}</span><button type="button" class="mpc-pill hidden" data-mpc-reset title="reset map center & zoom">⌖</button></div>`;
+    const hud = `<div class="mpc-hud${liveMap.panMode ? ' on' : ''}"><button type="button" class="mpc-pill${liveMap.panMode ? ' on' : ''}" data-mpc-pan title="toggle left-drag: move box / pan map">${liveMap.panMode ? 'pan' : 'move'}</button><span class="mpc-z">z${Math.round(liveMap.zoom)}</span>${nBadge && nBadge.cls ? `<span class="mpc-bdg ${nBadge.cls}">${esc(nBadge.label)}</span>` : ''}<button type="button" class="mpc-pill hidden" data-mpc-reset title="reset map center & zoom">⌖</button></div>`;
+    const capText = (info ? (info.city || info.region || info.country || '') : '') + (distStr ? ' · ' + distStr : '');
     const mapHtml = !hasCoords ? ''
-      : `<div class="mpc-map" title="scroll to zoom · right-drag or pan-mode to move map">${hud}<canvas data-mpc-cv></canvas><div class="mpc-cap">${esc(info.city || info.region || info.country)}</div><button type="button" class="mpc-src" data-mpc-style title="switch map style">${esc(mapStyleName(S.mapStyle))}</button></div>`;
+      : `<div class="mpc-map" title="scroll to zoom · right-drag or pan-mode to move map">${hud}<canvas data-mpc-cv></canvas><div class="mpc-cap">${esc(capText)}</div><button type="button" class="mpc-src" data-mpc-style title="switch map style">${esc(mapStyleName(S.mapStyle))}</button></div>`;
 
     if (S.ipStyle === 'bar') {
       const place = info ? ((info.flag ? info.flag + ' ' : '') + (info.city || info.country || 'partner')) : 'partner';
       el.innerHTML = `<div class="mpc-bar" title="drag to move">
         <b>${esc(place)}</b>
         ${ip ? `<span class="mono">${esc(fmtHostPort(ip, port))}</span>` : '<span class="dim">waiting for ip …</span>'}
+        ${distStr ? `<span class="dim">${esc(distStr)}</span>` : ''}
+        ${nBadge && nBadge.cls ? `<span class="mpc-bdg ${nBadge.cls}">${esc(nBadge.label)}</span>` : ''}
         ${info && info.isp ? `<span class="dim">${esc(info.isp)}</span>` : ''}
         ${ip ? `<button type="button" class="mpc-copy" data-mpc-copy="${esc(ip)}" title="copy ip">copy</button>` : ''}
         <button type="button" class="mpc-mini" data-mpc-ipstyle title="switch ip overlay variant (bar / cards / panel)">⊞</button>
@@ -2835,6 +2875,7 @@ html,body{overflow:hidden!important}
       ip: str(g.ip, 64), city: str(g.city, 80), region: str(g.region, 80), country: str(g.country, 80),
       code: str(g.code, 4).toUpperCase(), flag: str(g.flag, 12), lat, lon,
       isp: str(g.isp, 100), domain: str(g.domain, 80), tz: str(g.tz, 60),
+      proxy: !!g.proxy, hosting: !!g.hosting, mobile: !!g.mobile,
     };
     return (out.country || out.city || out.isp || (lat != null && lon != null)) ? out : null;
   }
@@ -3122,6 +3163,10 @@ html,body{overflow:hidden!important}
       if (g.isp) geoRows.push(['isp', esc(g.isp)]);
       if (g.domain) geoRows.push(['domain', esc(g.domain)]);
       if (g.tz) geoRows.push(['timezone', esc(g.tz)]);
+      const hDist = (g.lat != null && g.lon != null && selfGeo) ? fmtDist(calcDistKm(selfGeo.lat, selfGeo.lon, g.lat, g.lon)) : '';
+      const hBadge = netBadgeInfo(g, en.ipType);
+      if (hDist) geoRows.push(['distance', esc(hDist)]);
+      if (hBadge) geoRows.push(['network', esc(hBadge.label)]);
       if (en.ipType === 'relay') geoRows.push(['route', 'TURN relay (server ip)']);
     } else if (en.ip) {
       geoRows.push(['status', hist.geoTried.has(en) ? 'no geo data' : 'looking up …']);
@@ -5332,6 +5377,7 @@ input[type=range]:focus{outline:none}
       } else if (d.type === 'history') {
         histLoaded(d.list);
       } else if (d.type === 'iplookup') {
+        if (typeof d.selfLat === 'number' && typeof d.selfLon === 'number') selfGeo = { lat: d.selfLat, lon: d.selfLon };
         const key = d.ip + '|' + (d.provider || 'auto');
         const r = geoResolvers.get(key) || geoResolvers.get(d.ip);
         if (r) { clearTimeout(r.timeout); r.resolve(d.data); }
